@@ -1,13 +1,11 @@
 ---
 name: lumail
-version: "0.4.0"
-tags: ["email", "marketing", "newsletter", "mcp", "api", "cli"]
 description: Manage Lumail email marketing via CLI. Use for subscribers, campaigns, tags, workflows, segments, transactional emails, analytics, TipTap campaign content, or Lumail API tools.
 ---
 
 # Lumail - Email Marketing CLI
 
-Interact with the Lumail API using `npx lumail`. The CLI exposes the most-used resources directly, plus a generic `tools` runner that gives access to up to 96 organization-aware tools used by AI agents.
+Interact with the Lumail API using `npx lumail`. The CLI exposes the most-used resources directly, plus a generic `tools` runner for organization-aware tools used by AI agents.
 
 ## Quick Start
 
@@ -47,7 +45,7 @@ TOKEN=$(tr -d '\n' < ~/.config/lumail/token)
 lumail accounts add <orgSlug> "$TOKEN"
 ```
 
-If `configure_workflow_v2_draft` returns `Tool not found`, first compare the default catalog with the named account catalog. The tool is intentionally hidden when Workflow V2 is disabled for the token's organization.
+If a workflow tool returns `Tool not found`, inspect the named account's live catalog with `npx lumail tools list --raw --account <orgSlug>`. Workflow tool names are canonical and unversioned.
 
 Named accounts are stored in `~/.config/lumail/accounts.json`:
 
@@ -78,17 +76,15 @@ lumail tools run edit_campaign --account thumbfast --params '{"id":"<campaignId>
 
 ### Stale Installed CLI Fallback
 
-Some installed `npx lumail`, global `lumail`, or `lumail-cli` binaries may be stale and may not expose `accounts` or `--account`. If `lumail --help` does not show `-a, --account <name>`, run the account-aware source CLI from the Lumail checkout with Bun instead:
+Some global `lumail` or `lumail-cli` binaries may be stale. If `lumail --help` does not show `-a, --account <name>`, run the latest published CLI without replacing the installed binary:
 
 ```bash
-cd /Users/melvynx/Developer/projects/lumail.io
-bun src/cli/index.ts --help
-bun src/cli/index.ts accounts add thumbfast <api-key>
-bun src/cli/index.ts tools run get_campaign --account thumbfast --params '{"campaignId":"cmp_..."}' --json
-bun src/cli/index.ts tools run edit_campaign --account thumbfast --params '{"id":"cmp_...","operations":[{"op":"replace_text","search":"old","replace":"new","all":true}]}' --json
+npx -y lumail@latest --help
+npx -y lumail@latest accounts list --json
+npx -y lumail@latest tools run get_campaign --account thumbfast --params '{"campaignId":"cmp_..."}' --json
 ```
 
-This source CLI reads the same `~/.config/lumail/accounts.json` account store.
+The latest published CLI reads the same `~/.config/lumail/` credential stores.
 
 ## Global Flags
 
@@ -124,6 +120,8 @@ If multiple Lumail organizations are used on the same machine, prefer named acco
 | `lumail accounts remove <name>`      | Delete a named account                                   |
 
 ## Resources (first-class CLI commands)
+
+The dedicated resource commands are convenient for reads and ordinary draft edits, but some legacy write commands call resource endpoints directly and do not use the Tools API challenge. For agent-driven sending, scheduling, unsubscribe, reactivation, bulk tag changes, or deletion, prefer the corresponding `tools run` operation and complete its double-confirmation flow. Never use `campaigns send`, `emails send`, `subscribers unsubscribe`, `subscribers delete`, or `campaigns delete` merely to test connectivity.
 
 ### subscribers
 
@@ -192,9 +190,11 @@ To delete a tag, use `tools run delete_tag --params '{"tagId":"..."}'` (dangerou
 
 Event types: `SUBSCRIBED`, `UNSUBSCRIBED`, `TAG_ADDED`, `TAG_REMOVED`, `EMAIL_OPENED`, `EMAIL_CLICKED`, `EMAIL_SENT`, `EMAIL_RECEIVED`, `EMAIL_BOUNCED`, `EMAIL_COMPLAINED`, `WORKFLOW_STARTED`, `WORKFLOW_COMPLETED`, `WORKFLOW_CANCELED`, `FIELD_UPDATED`, `WEBHOOK_EXECUTED`, `SUBSCRIBER_PAYMENT`, `SUBSCRIBER_REFUND`.
 
-## V2 Tools API
+## Tools API
 
-`lumail tools` is a generic runner over the organization-aware tool API used internally by AI agents and the MCP server. Up to 96 tools are currently available; feature-specific tools such as Workflow V2 only appear for enabled organizations. Use it for anything the dedicated CLI commands do not cover (workflows, segments, edit_campaign content, analytics, etc.).
+`lumail tools` is a generic runner over the organization-aware tool API used internally by AI agents and the MCP server. Use it for anything the dedicated CLI commands do not cover (workflows, segments, `edit_campaign` content, analytics, etc.). The catalog changes as Lumail ships features and can vary by organization permissions.
+
+**Never treat the hard-coded examples in this skill as an exhaustive catalog.** Before an unfamiliar operation or any mutation, inspect the named account's live catalog and exact schema:
 
 ```bash
 npx lumail tools list                                    # List enabled tools
@@ -203,37 +203,37 @@ npx lumail tools get <tool-name>                         # Inspect one tool's sc
 npx lumail tools run <tool-name> --params '<json>'       # Invoke
 ```
 
-### Tool catalog (categorized)
+When a schema enum is present, preserve its exact case. For example, `render_campaign.format` currently accepts `html`, `text`, or `both`, not uppercase variants.
 
-#### Subscribers (10 tools)
+### High-use tools (not exhaustive)
 
-`list_subscribers` · `get_subscriber` · `add_subscriber` · `unsubscribe`\* · `bulk_add_tags` · `bulk_remove_tags` · `count_subscribers_by_status` · `get_subscribers_by_tag` · `get_subscriber_emails` · `list_subscriber_events` · `create_event` · `get_subscriber_stats` · `get_subscriber_growth`
+#### Subscribers
 
-#### Tags (4 tools)
+`list_subscribers` · `query_subscribers` · `count_subscribers` · `get_subscriber` · `add_subscriber` · `unsubscribe`\* · `bulk_add_tags`\* · `bulk_remove_tags`\* · `count_subscribers_by_status` · `get_subscribers_by_tag` · `get_subscriber_emails` · `list_subscriber_events` · `create_event` · `get_subscriber_stats` · `get_subscriber_growth` · `import_subscribers` · `export_subscribers`
 
-`list_tags` · `create_tag` · `get_or_create_tags` · `delete_tag`\*
+#### Tags
 
-#### Campaigns (19 tools)
+`list_tags` · `create_tag` · `get_or_create_tags` · `rename_tag` · `merge_tags` · `delete_tag`\*
 
-`list_campaigns` · `get_campaign` · `create_campaign` · **`edit_campaign`** · **`auto_fit_campaign_images`** · `duplicate_campaign` · `update_campaign_filters` · `get_available_filters` · `send_test_email` · `render_campaign` · `schedule_campaign`\* · `cancel_campaign_schedule`\* · `get_campaign_progress` · `get_campaign_analytics` · `list_campaign_history` · `get_campaign_history_entry` · `restore_campaign_history` · `archive_campaign` · `unarchive_campaign`
+#### Campaigns
+
+`list_campaigns` · `get_campaign` · `create_campaign` · **`edit_campaign`** · **`auto_fit_campaign_images`** · `duplicate_campaign` · `rename_campaign` · `delete_campaign`\* · `update_campaign_filters` · `get_available_filters` · `send_test_email` · `render_campaign` · `schedule_campaign`\* · `reschedule_campaign` · `cancel_campaign_schedule`\* · `get_campaign_progress` · `get_campaign_analytics` · `list_campaign_history` · `get_campaign_history_entry` · `restore_campaign_history` · `archive_campaign` · `unarchive_campaign`
 
 #### Workflows
 
-Workflow V1: `list_workflows` · `get_workflow` · `create_workflow` · `update_workflow` · `delete_workflow`\* · `duplicate_workflow` · `activate_workflow` · `deactivate_workflow` · `create_workflow_step` · `update_workflow_step` · `delete_workflow_step` · `reorder_workflow_step` · `add_subscriber_to_workflow` · `remove_subscriber_from_workflow`
+`list_workflows` · `get_workflow` · `create_workflow` · `configure_workflow_draft` · `update_workflow_draft` · `publish_workflow`\* · `update_workflow_status`\* · `add_subscriber_to_workflow` · `add_subscribers_to_workflow`\* · `remove_subscriber_from_workflow` · `get_subscriber_workflow_runs` · `fast_forward_workflow_subscriber` · `delete_workflow`\* · `list_workflow_groups` · `get_workflow_group` · `create_workflow_group` · `update_workflow_group` · `set_workflow_group` · `delete_workflow_group`\*
 
-Workflow V2 when enabled: `list_workflows_v2` · `get_workflow_v2` · `create_workflow_v2` · `configure_workflow_v2_draft` · `update_workflow_v2_draft` · `publish_workflow_v2`\* · `update_workflow_v2_status`\* · `add_subscriber_to_workflow_v2` · `remove_subscriber_from_workflow_v2` · `delete_workflow_v2`\*
-
-#### Segments (5 tools)
+#### Segments
 
 `list_segments` · `get_segment` · `create_segment` · `update_segment` · `delete_segment`\* · `duplicate_segment`
 
-#### Settings & metadata (6 tools)
+#### Settings, senders, deliverability, snippets, and media
 
-`get_email_senders` · `get_custom_fields` · `get_email_snippets` · `get_writing_style` · `update_writing_style` · `update_organization_settings` · `get_available_variables`
+`get_email_senders` · `create_email_sender` · `update_email_sender` · `set_default_email_sender` · `list_domains` · `get_domain_dns_records` · `verify_domain` · `get_deliverability_health` · `list_suppressed_subscribers` · `reactivate_subscriber`\* · `get_custom_fields` · `get_email_snippets` · `get_email_snippet` · `create_email_snippet` · `update_email_snippet` · `get_writing_style` · `update_writing_style` · `update_organization_settings` · `get_available_variables` · `upload_image` · `list_images` · `describe_image`
 
-#### Analytics (1 tool)
+#### Analytics
 
-`get_org_stats`
+`get_org_stats` · `get_subscriber_growth` · `get_subscriber_stats` · `get_subscribers_by_tag` · `count_subscribers_by_status`
 
 #### Email (1 tool)
 
@@ -247,7 +247,7 @@ Workflow V2 when enabled: `list_workflows_v2` · `get_workflow_v2` · `create_wo
 
 `get_skill`
 
-`*` = **dangerous** (requires double-confirmation, see below).
+`*` = known **dangerous** operation. This marker is intentionally not exhaustive: the live API's `CONFIRMATION_REQUIRED` response is authoritative.
 
 ## Editing campaign content (the AI-agent path)
 
@@ -380,79 +380,63 @@ Filter types: `STRING` · `TAG` · `SEGMENT` · `NUMBER` · `CAMPAIGN` (interact
 
 ## Workflows (automation)
 
-### Workflow V2: complete agent-built drafts
+### Complete agent-built Workflow drafts
 
-Workflow V2 is graph-based and versioned. When the URL contains `/workflows-v2/`, never use Workflow V1 tools and never call `create_campaign` for an email step.
+Workflow is graph-based and versioned. Workflow URLs use `/workflows/<workflowId>`. Never call `create_campaign` for an email step.
 
-Load `$lumail-workflow-v2` for the canonical mental model, all step and edge contracts, goals versus success goals, global exit rules versus terminal EXIT steps, complete payload examples, and the production verification checklist.
+Load the server-provided workflow instructions with `get_skill({ type: "workflow" })` before building or modifying a graph. They are versioned with the live API and are authoritative for step contracts, edges, goals, exits, workflow-owned emails, and verification.
 
 Use this exact sequence:
 
 ```bash
 # Always target the organization named in /orgs/<orgSlug>/
-lumail tools run get_skill --account <orgSlug> --params '{"type":"workflow_v2"}' --json
+npx lumail tools run get_skill --account <orgSlug> --params '{"type":"workflow"}' --json
 
 # Read the graph and preserve its exact updatedAt value
-lumail tools run get_workflow_v2 --account <orgSlug> --params '{"workflowId":"<workflowId>"}' --json
+npx lumail tools run get_workflow --account <orgSlug> --params '{"workflowId":"<workflowId>"}' --json
 
 # Inspect the live machine-readable contract when needed
-lumail tools get configure_workflow_v2_draft --account <orgSlug> --json
+npx lumail tools get configure_workflow_draft --account <orgSlug> --json
 
 # Configure the complete draft in one atomic call
-lumail tools run configure_workflow_v2_draft --account <orgSlug> --params '<complete JSON>' --json
+npx lumail tools run configure_workflow_draft --account <orgSlug> --params '<complete JSON>' --json
 ```
 
-`configure_workflow_v2_draft` accepts the complete `steps` and `edges` arrays plus optional settings and success goals. It can create or update:
+`configure_workflow_draft` accepts the complete `steps` and `edges` arrays plus optional settings and success goals. It can create or update:
 
 - internal `WORKFLOW` emails from inline subject, preview, sender, reply-to, and TipTap content;
 - `WAIT`, `WAIT_UNTIL`, `CONDITION`, `SPLIT`, `MOVE_TO_STEP`, `ACTION`, `GOAL`, and `EXIT` steps;
 - conversion goals, success goals, exit rules, repeat settings, and workflow groups.
 
-For J0/J1/J3/J5 schedules, waits are incremental: 1 day from J0 to J1, then 2 days from J1 to J3, then 2 days from J3 to J5.
+Use the wait configuration that matches the user's wording:
+
+```json
+{ "type": "DURATION", "duration": 8, "unit": "hours" }
+{ "type": "TIME", "time": "09:00" }
+{ "type": "DAY", "day": "Tuesday", "time": "21:45" }
+```
+
+`TIME` means the next occurrence of that local organization time. If it is already past, execution waits until the next day. Consecutive `WAIT 09:00` steps therefore do not complete together: the second waits for the following day's 09:00. `DAY` waits for the next named weekday at the requested time.
 
 The call uses `expectedUpdatedAt` for optimistic concurrency, validates the complete graph, and returns the resolved definition plus `configuredEmails`. It never publishes and never sends. Publishing remains a separate confirmed action.
 
-Keep the operation atomic. Never create temporary minimal workflow emails and enrich them later with campaign tools. If the call times out or rolls back, the draft is unchanged: call `get_workflow_v2` again, refresh `expectedUpdatedAt`, and retry the same complete payload. A timeout is a deployment/runtime issue, not a reason to leave a progressive partial graph behind.
+Keep the operation atomic. Never create temporary minimal workflow emails and enrich them later with campaign tools. If the call times out or rolls back, the draft is unchanged: call `get_workflow` again, refresh `expectedUpdatedAt`, and retry the same complete payload. A timeout is a deployment/runtime issue, not a reason to leave a progressive partial graph behind.
 
-If the installed CLI is stale or `bun` is not on `PATH`, run the current source CLI explicitly:
+### Debug a subscriber run
 
-```bash
-cd /Users/melvynx/Developer/projects/lumail.io
-/Users/melvynx/.bun/bin/bun src/cli/index.ts tools get configure_workflow_v2_draft --account <orgSlug> --json
-```
-
-### Workflow V1: linear automations
+`get_workflow` is the draft/published graph, not a subscriber run. For a subscriber's current step, wait state, and recent run status:
 
 ```bash
-# Create a workflow + first email step
-npx lumail tools run create_workflow --params '{ "name": "Onboarding" }'
-npx lumail tools run create_workflow_step --params '{
-  "workflowId": "<wfId>",
-  "type": "EMAIL",
-  "name": "Welcome email"
-}'
-# An empty campaign is auto-created. Fill its body with edit_campaign:
-npx lumail tools run edit_campaign --params '{
-  "id": "<auto-created campaignId>",
-  "content": { "type": "doc", "content": [...] }
-}'
-
-# Other step types
-npx lumail tools run create_workflow_step --params '{ "workflowId": "<id>", "type": "WAIT", "config": { "duration": 86400 } }'
-npx lumail tools run create_workflow_step --params '{ "workflowId": "<id>", "type": "ACTION", "config": { ... } }'
-npx lumail tools run create_workflow_step --params '{ "workflowId": "<id>", "type": "WEBHOOK", "config": { ... } }'
-
-# Activate
-npx lumail tools run activate_workflow --params '{ "workflowId": "<id>" }'
+npx lumail tools run get_subscriber_workflow_runs --account <orgSlug> --params '{"workflowId":"<workflowId>","email":"alex@example.com"}' --json
 ```
 
-Step types: `TRIGGER` (auto-added), `EMAIL`, `WAIT`, `ACTION`, `WEBHOOK`.
+This tool is read-only. It never enrolls, cancels, retries, publishes, or sends. Do not infer engine state from `list_subscriber_events` (`WORKFLOW_STARTED` is a lifecycle event, not the current execution position). `fast_forward_workflow_subscriber` is a separate mutating operation: the next EMAIL or ACTION executes for real, so use it only with explicit authorization.
 
 ## Dangerous actions (double-confirmation)
 
-These tools are flagged `dangerous` and require a Redis-backed challenge-response:
+Dangerous tools require a Redis-backed challenge-response. Current examples include:
 
-`schedule_campaign` · `cancel_campaign_schedule` · `send_email` · `unsubscribe` · `delete_tag` · `delete_segment` · `delete_workflow` · `publish_workflow_v2` · `update_workflow_v2_status` · `delete_workflow_v2`
+`schedule_campaign` · `cancel_campaign_schedule` · `delete_campaign` · `send_email` · `unsubscribe` · `bulk_add_tags` · `bulk_remove_tags` · `delete_tag` · `delete_segment` · `reactivate_subscriber` · `publish_workflow` · `update_workflow_status` · `add_subscribers_to_workflow` · `delete_workflow` · `delete_workflow_group`
 
 Flow:
 
@@ -468,7 +452,7 @@ npx lumail tools run schedule_campaign --params '{
 }'
 ```
 
-Codes expire in ~60s and are bound to the exact tool + arguments.
+Repeat only the exact requested action and arguments plus `confirmationCode`. Follow the live response's expiry instruction; the current API reports a 5-minute lifetime. Codes are bound to the exact tool + arguments.
 
 ## Common AI-agent recipes
 
@@ -513,13 +497,13 @@ npx lumail tools run edit_campaign --params '{
 - **`content` and `operations` are mutually exclusive** in `edit_campaign`.
 - **Variables must be nodes**, never plain text - `{ type: "variable", attrs: { id: "name" } }`, not `"@name"`.
 - **`update_campaign_filters` only works on DRAFT** campaigns.
-- **Dangerous actions cannot be retried** with a stale `confirmationCode` (60s TTL).
+- **Dangerous actions cannot be retried** with a stale `confirmationCode`; use the expiry returned by the live challenge.
 - **An unsubscribe link is required** before `schedule_campaign` succeeds.
 - **`required: true` variables must have a non-empty `fallback`.**
 
 ## Output Format
 
-CLI output (without `--json`) is a human-readable table. With `--json`:
+CLI output (without `--json`) is human-readable. Dedicated resource commands generally return this envelope with `--json`:
 
 ```json
 { "ok": true, "data": { ... } }
@@ -527,7 +511,7 @@ CLI output (without `--json`) is a human-readable table. With `--json`:
 
 On error: `{ "ok": false, "error": { "message": "...", "status": 400 } }`.
 
-V2 tool calls (`tools run ...`) wrap the result in `{ "success": true, "data": ... }` and validation errors include `issues[]` with field paths and human-readable hints.
+`tools run ... --json` uses the outer CLI envelope `{ "ok": true, "data": ... }`. The tool payload inside `data` varies: mutation tools often include `success`, while read tools can return their fields directly. Errors use `{ "ok": false, "error": ... }`; validation errors may include `issues[]` with field paths and human-readable hints. Inspect the actual response instead of assuming one inner shape.
 
 ## Quick Reference
 
